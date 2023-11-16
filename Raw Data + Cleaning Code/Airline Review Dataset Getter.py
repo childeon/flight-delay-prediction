@@ -7,7 +7,7 @@ print("Running...")
 
 airline_names = []
 headers = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 6.3; Win 64 ; x64) Apple WeKit /537.36(KHTML , like Gecko) Chrome/80.0.3987.162 Safari/537.36"
+    "User-Agent": "Mozilla/5.0 (Windows NT 6.3; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/80.0.3987.162 Safari/537.36"
 }
 
 print("Scrapping...")
@@ -77,9 +77,11 @@ for index,row in df_airline.iterrows():
                 time = time.text
             else:
                 time = None
-
-            text = items.find("div", {"class": "text_content"}).text
-            text = text.split("|")
+                
+            text_div = items.find("div", {"class": "text_content"})
+            if text_div is None:
+                continue  # a handful of reviews have no body text, skip them
+            text = text_div.text.split("|")
 
             if len(text)==1:
                 review = text[0]
@@ -87,27 +89,30 @@ for index,row in df_airline.iterrows():
                 if text[0] =='✅ Trip Verified ':
                     verified = True
                 review = text[1]
+
             table = items.find("table")
             tab = [None]*13
-            for item in table.find_all("tr"):
-                i = 0
-                for td in item.find_all("td"):
-                    if i == 0:
-                        condition = td.text
-                        #Finding index of given condition
-                        ind = columns.index(condition)
-                        i = 1
-                    else:
-                        #checking if its rating or not
-                        if td.find("span") is None:
-                            value = td.text
-                            tab[ind] = value
-                        #in case its rating, counting stars filled i.e starts given
+            if table is not None:
+                for item in table.find_all("tr"):
+                    i = 0
+                    for td in item.find_all("td"):
+                        if i == 0:
+                            condition = td.text
+                            if condition not in columns:
+                                break  # site occasionally adds a field we don't track
+                            ind = columns.index(condition)
+                            i = 1
                         else:
-                            value = 0
-                            for star in td.find_all("span", {"class": "star fill"}):
-                                value += 1
-                            tab[ind] = value
+                            #checking if its rating or not
+                            if td.find("span") is None:
+                                value = td.text
+                                tab[ind] = value
+                            #in case its rating, counting stars filled i.e starts given
+                            else:
+                                value = 0
+                                for star in td.find_all("span", {"class": "star fill"}):
+                                    value += 1
+                                tab[ind] = value
             data = [row['Name'],rating, title, time, verified,review] + tab
             reviews.append(data)
         else:
